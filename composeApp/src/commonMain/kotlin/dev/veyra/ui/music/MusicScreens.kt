@@ -251,7 +251,11 @@ fun SearchScreen(
                     state.query, { change(query = it) }, placeholder = { Text(strings.text(TextKey.SearchHint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true, shape = CircleShape,
                     leadingIcon = { Icon(VeyraIcons.Search, null, Modifier.size(21.dp)) },
-                    trailingIcon = { if (state.query.isNotEmpty()) ActionIcon(VeyraIcons.Close, strings.text(TextKey.ClearSearch), { change(query = "") }) },
+                    trailingIcon = { if (state.query.isNotEmpty()) ActionIcon(VeyraIcons.Close, strings.text(TextKey.ClearSearch), {
+                        // Clearing means "type something else": keep the caret in the field.
+                        change(query = "")
+                        runCatching { searchFocus.requestFocus() }
+                    }) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = LocalVeyraColors.current.outlineSubtle,
