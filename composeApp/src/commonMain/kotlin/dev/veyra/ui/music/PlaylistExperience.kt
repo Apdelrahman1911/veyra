@@ -231,15 +231,18 @@ internal fun PlaylistShelf(snapshot: AppSnapshot, onAction: (MusicUiAction) -> U
                     contentAlignment = Alignment.Center) {
                     Icon(VeyraIcons.Add, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-                Text(strings.text(TextKey.NewPlaylist), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // The tile's rounded touch shape clips its corners; inset labels so no glyph is cut.
+                Text(strings.text(TextKey.NewPlaylist), Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+                    style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         items(playlists, key = { it.id }) { playlist ->
             Column(Modifier.widthIn(max = 120.dp).adaptiveClickable(role = Role.Button, shape = RoundedCornerShape(16.dp)) { onAction(MusicUiAction.OpenPlaylist(playlist.id)) }
                 .testTag("home-playlist-${playlist.id}"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PlaylistCover(playlist, snapshot, Modifier.size(120.dp))
-                MetadataText(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                MetadataText(playlist.name, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(strings.format(TextKey.TrackCount, strings.number(playlist.entries.size.toLong())),
+                    Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

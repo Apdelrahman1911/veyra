@@ -479,7 +479,7 @@ private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean
     // player sheet slides over its area, and comes back when the sheet leaves it.
     val sheetTop = LocalPlayerSheetTop.current
     val uncovered by remember(sheetTop) { derivedStateOf { sheetTop.value > 72.dp } }
-    val leading = if (navigation.canGoBack) listOf(NativeBarButton(strings.text(TextKey.Back), "chevron.backward") {
+    val leading = if (navigation.headerBack) listOf(NativeBarButton(strings.text(TextKey.Back), "chevron.backward") {
         container.navigateBack()
     }) else emptyList()
     val trailing = buildList {
@@ -489,7 +489,7 @@ private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean
         if (offline) add(NativeBarButton(strings.text(TextKey.Offline), "icloud.slash", enabled = false) {})
     }
     NativeTopBar(
-        title = title,
+        title = if (navigation.headerShowsTitle) title else "",
         leading = leading,
         trailing = trailing,
         titleColor = MaterialTheme.colorScheme.onSurface,
@@ -503,15 +503,15 @@ private fun MaterialAppHeader(navigation: AppNavigation, title: String, offline:
     val strings = LocalStrings.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (navigation.canGoBack) VeyraIconButton(VeyraIcons.Back, strings.text(TextKey.Back), { container.navigateBack() },
+        if (navigation.headerBack) VeyraIconButton(VeyraIcons.Back, strings.text(TextKey.Back), { container.navigateBack() },
             Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = .65f), RoundedCornerShape(17.dp)).testTag("header-back"))
         else Box(Modifier.size(44.dp).background(VeyraAccentGradient, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
             Icon(VeyraIcons.Brand, null, Modifier.size(25.dp), tint = Color.White)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            if (!navigation.canGoBack) Text(strings.text(TextKey.HomeGreeting), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (navigation.destination == AppDestination.LISTEN && navigation.details.isEmpty()) Text(strings.text(TextKey.HomeGreeting),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (navigation.headerShowsTitle) Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (offline) StatusBadge(strings.text(TextKey.Offline), icon = VeyraIcons.Download)
         if (navigation.destination != AppDestination.SETTINGS) VeyraIconButton(VeyraIcons.Settings, strings.text(TextKey.Settings),

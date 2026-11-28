@@ -83,6 +83,13 @@ jobs:
           test -n "$app" || { find "$root" -maxdepth 3; exit 1; }
           echo "VEYRA_APP=$app" >> "$GITHUB_ENV"
           echo "Built $app"
+          if [ "$RUNNER_OS" = Linux ]; then
+            # The bundled libmpv links desktop audio/GL client libraries that a bare runner
+            # lacks (a desktop install or the .deb dependencies provide them). Reuse the
+            # project's pinned, hash-checked extraction instead of installing packages.
+            libs="$(scripts/dev.sh python3 -B scripts/linux-audio-test-deps.py | tail -n1)"
+            echo "VEYRA_LINUX_LIBS=$libs" >> "$GITHUB_ENV"
+          fi
 
       - name: Provide a virtual audio sink (Linux)
         if: ${{ inputs.target == 'linux' }}
@@ -176,7 +183,7 @@ jobs:
           launch: |
             log="$RUNNER_TEMP/veyra-app.log"
             case "${{ inputs.target }}" in
-              linux) nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
+              linux) LD_LIBRARY_PATH="$VEYRA_LINUX_LIBS" nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
               windows) nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
               macos) open -a "$PWD/$VEYRA_APP" ;;
               android) adb -s "$VEYRA_ANDROID_SERIAL" logcat -c; (adb -s "$VEYRA_ANDROID_SERIAL" logcat -v time > "$log" 2>&1 &); adb -s "$VEYRA_ANDROID_SERIAL" shell am start -W -n dev.veyra.app/.MainActivity ;;

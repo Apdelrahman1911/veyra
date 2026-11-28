@@ -193,8 +193,7 @@ fun PodcastsScreen(
                     EmptyState(
                         title = strings.text(TextKey.NoFollowedShows),
                         description = strings.text(TextKey.NoFollowedShowsDescription),
-                        actionLabel = strings.text(TextKey.FindPodcasts),
-                        onAction = { onAction(PodcastAction.FindPodcasts) },
+                        // Find podcasts is already the header's primary action; one button, not two.
                         modifier = Modifier.testTag("podcasts-empty"),
                     )
                 }

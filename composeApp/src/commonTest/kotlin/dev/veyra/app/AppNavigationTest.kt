@@ -80,6 +80,24 @@ class AppNavigationTest {
         assertNull(navigation.detail)
     }
 
+    @Test fun headerOffersBackAndATitleOnlyOnNestedScreens() {
+        // Top-level tabs are switched from the tab bar and draw their own large heading.
+        listOf(AppDestination.LISTEN, AppDestination.SEARCH, AppDestination.PODCASTS, AppDestination.LIBRARY).forEach { tab ->
+            val root = AppNavigation(destination = tab)
+            assertFalse(root.headerBack, "$tab root must not repeat the tab bar with Back")
+            assertFalse(root.headerShowsTitle, "$tab root already shows its own heading")
+            assertTrue(root.open(trackDetail).headerBack)
+            assertTrue(root.open(trackDetail).headerShowsTitle)
+        }
+        assertTrue(AppNavigation(destination = AppDestination.SETTINGS).headerBack)
+        assertFalse(AppNavigation(destination = AppDestination.SETTINGS).headerShowsTitle)
+        val section = AppNavigation(destination = AppDestination.LIBRARY, librarySection = LibrarySection.PLAYLISTS)
+        assertTrue(section.headerBack)
+        assertFalse(section.headerShowsTitle)
+        // System Back keeps its full history even where the header hides its button.
+        assertTrue(AppNavigation(destination = AppDestination.SEARCH).canGoBack)
+    }
+
     @Test fun openingADetailClosesOverlaysAndPreservesItsNavigationContext() {
         val start = AppNavigation(destination = AppDestination.SEARCH, librarySection = LibrarySection.PLAYLISTS,
             playerOpen = true, queueOpen = true, viewedQueue = QueueContext.PODCAST)

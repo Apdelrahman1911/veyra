@@ -3,6 +3,8 @@ package dev.veyra.ui.music
 import androidx.compose.foundation.lazy.rememberLazyListState
 import dev.veyra.ui.design.bottomChrome
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import io.github.apdelrahman1911.kira.ui.gesture.adaptiveClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -67,9 +69,9 @@ fun ListenScreen(
     LazyColumn(modifier.fillMaxSize().testTag("listen-screen"), state = listState, contentPadding = PaddingValues(bottom = bottomChrome(24.dp)),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(strings.text(TextKey.HomeSubtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(strings.text(TextKey.HomeHeadline), style = MaterialTheme.typography.displayLarge)
+            // The header already greets; one headline then search keeps the first action high on screen.
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(strings.text(TextKey.HomeHeadline), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
                 SearchShortcut({ onAction(MusicUiAction.OpenSearch()) }, Modifier.testTag("home-search"))
             }
         }
@@ -217,6 +219,11 @@ fun SearchScreen(
     val searchFocus = remember { FocusRequester() }
     val latestState by rememberUpdatedState(state)
     val latestAction by rememberUpdatedState(onAction)
+    // Arriving at an empty Search (the Home search box, the tab) means "I want to type": focus
+    // the field so the first tap is not spent finding it. A kept query is left alone to read.
+    LaunchedEffect(Unit) {
+        if (latestState.query.isEmpty()) runCatching { searchFocus.requestFocus() }
+    }
     LaunchedEffect(state.query, state.scope, state.kind, state.provider, snapshot.settings.offlineOnly) {
         if (state.query.trim().length >= 2 && state.scope == SearchScope.EVERYWHERE && !snapshot.settings.offlineOnly) {
             delay(650)

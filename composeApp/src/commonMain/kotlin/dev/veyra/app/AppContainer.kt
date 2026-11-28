@@ -61,6 +61,8 @@ data class PodcastDetailStatus(
 
 /** Lets the first frames and Room bootstrap settle before native runtime preparation. */
 private const val PLAYER_PROGRAM_PREWARM_DELAY_MS = 1_500L
+/** Waits before re-trying launch discovery after a missing network; a final attempt follows them. */
+private val DISCOVERY_NETWORK_RETRIES_MS = longArrayOf(3_000L, 6_000L)
 
 /**
  * One app-lifetime composition root. Screens emit intents; they never construct clients, players,
@@ -1224,10 +1226,22 @@ class AppContainer(
         discoveryJob = effects.launch(currentCoroutineContext()[DiagnosticContext] ?: EmptyCoroutineContext) {
             try {
                 val language = effectiveLanguage(store.state.value.settings.language)
-                val page = diagnostics.trace(Component.NETWORK, DISCOVER, phase = provider) {
+                suspend fun attempt() = diagnostics.trace(Component.NETWORK, DISCOVER, phase = provider) {
                     online { source(provider).browse(BrowseRequest(pageToken = if (more) before.page.nextPageToken else null,
                         language = if (language == LanguagePreference.ARABIC) "ar" else "en")) }
                 }
+                // Home loads suggestions on its own at launch, often before the network is up
+                // (cold start, wake, captive portal). Retry a missing network briefly instead of
+                // leaving an error that only a manual Retry clears. Other failures surface at once.
+                var fetched: SourcePage? = null
+                for (backoffMs in DISCOVERY_NETWORK_RETRIES_MS) {
+                    try { fetched = attempt(); break }
+                    catch (error: VeyraException) {
+                        if (more || error.failure.code != FailureCode.NETWORK_UNAVAILABLE || generation != discoveryGeneration.value) throw error
+                        delay(backoffMs)
+                    }
+                }
+                val page = fetched ?: attempt()
                 rememberPage(page)
                 if (generation == discoveryGeneration.value) mutableDiscovery.update { it.copy(loading = false,
                     page = if (more) mergePages(before.page, page) else page) }

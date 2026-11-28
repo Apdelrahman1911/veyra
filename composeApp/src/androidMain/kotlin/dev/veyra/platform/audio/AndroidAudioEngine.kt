@@ -54,6 +54,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
@@ -84,6 +85,7 @@ class AndroidAudioEngine internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controls = Channel<EngineEvent>(Channel.UNLIMITED)
     private val positions = MutableStateFlow<EngineEvent.Position?>(null)
+    private val samplerWake = MutableStateFlow(0L)
     override val events: Flow<EngineEvent> = merge(controls.receiveAsFlow(), positions.filterNotNull())
     override val capabilities = EngineCapabilities(
         transports = setOf(StreamTransport.PROGRESSIVE),
@@ -187,9 +189,18 @@ class AndroidAudioEngine internal constructor(
         }
         focus = AndroidAudioFocus(this.context, pauseNative = ::pauseForInterruption, emit = ::emitInterruption)
         scope.launch {
+            // Sample only while the active deck can advance. When paused, ended or idle the
+            // loop suspends until a player callback wakes it, instead of waking 4x a second.
+            // Pause, seek, discontinuity and readiness still publish their exact position.
             while (isActive) {
-                active?.let(::samplePosition)
-                delay(250)
+                val wake = samplerWake.value
+                val deck = active
+                if (deck != null && managed(deck) && advancing(deck)) {
+                    samplePosition(deck)
+                    delay(250)
+                } else {
+                    samplerWake.first { it != wake }
+                }
             }
         }
     }
@@ -602,6 +613,7 @@ class AndroidAudioEngine internal constructor(
 
     private fun listenerFor(deck: Deck) = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            wakeSampler()
             if (!managed(deck)) return
             if (!deck.hasPlayed && deck.initialPositionMs > 0 &&
                 duration(deck)?.let { deck.initialPositionMs >= it - 1 } == true) deck.suppressNaturalEnd = true
@@ -634,6 +646,7 @@ class AndroidAudioEngine internal constructor(
             if (deck === active) publishState(deck)
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            wakeSampler()
             if (!managed(deck)) return
             if (isPlaying) deck.hasPlayed = true
             if (deck === active) publishState(deck)
@@ -699,7 +712,13 @@ class AndroidAudioEngine internal constructor(
         positions.value = EngineEvent.Position(deck.generation, deck.player.currentPosition.coerceAtLeast(0), duration(deck),
             deck.player.bufferedPosition.takeIf { it >= 0 }, deck.confirmedSeekSequence)
     }
+    private fun advancing(deck: Deck): Boolean =
+        deck.player.isPlaying || deck.player.playbackState == Player.STATE_BUFFERING
+
+    private fun wakeSampler() { samplerWake.value++ }
+
     private fun publishState(deck: Deck) {
+        wakeSampler()
         if (deck !== active || !managed(deck) || fade?.awaitingConfirmation == true) return
         val player = deck.player
         val phase = when {

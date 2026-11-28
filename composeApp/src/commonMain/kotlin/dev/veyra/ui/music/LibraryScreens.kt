@@ -128,8 +128,9 @@ fun LibraryScreen(
                     }
                 }
                 if (playlists.isEmpty()) item {
+                    // The New playlist button is already the first action on this screen.
                     EmptyState(strings.text(TextKey.CreateFirstPlaylist), strings.text(TextKey.NoPlaylistsDescription),
-                        strings.text(TextKey.NewPlaylist), { create = true }, Modifier.padding(horizontal = 20.dp))
+                        modifier = Modifier.padding(horizontal = 20.dp))
                 } else items(playlists, key = { it.id }) { PlaylistLibraryRow(it, snapshot, onAction) }
                 // Every saved song in one searchable list, without opening another section.
                 item {

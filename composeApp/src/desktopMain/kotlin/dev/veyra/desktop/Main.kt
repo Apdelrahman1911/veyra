@@ -145,8 +145,8 @@ fun main(args: Array<String>) {
                     lifetime.container = app
                     container = app
                     app.initialize()
-                } catch (_: LinkageError) { startupFailed = true }
-                catch (_: Exception) { startupFailed = true }
+                } catch (error: LinkageError) { reportStartupFailure(error); startupFailed = true }
+                catch (error: Exception) { reportStartupFailure(error); startupFailed = true }
             }
             DisposableEffect(language) {
                 val installed = if (SystemTray.isSupported() && !options.uiSmoke)
@@ -423,3 +423,15 @@ private fun installTray(arabic: Boolean, show: () -> Unit, playPause: () -> Unit
     }
     TrayIcon(image, "Veyra", menu).apply { isImageAutoSize = true; addActionListener { show() }; SystemTray.getSystemTray().add(this) }
 }.getOrNull()
+
+/**
+ * The startup screen can only say that Veyra could not start. Name the failing type and the
+ * first local reason on stderr (for example an unresolved native library) so a packaged or CI
+ * launch can be diagnosed. No URLs or credentials pass through native/storage startup.
+ */
+private fun reportStartupFailure(error: Throwable) {
+    val chain = generateSequence(error) { it.cause }.take(4).joinToString(" <- ") { cause ->
+        cause::class.qualifiedName + (cause.message?.lineSequence()?.firstOrNull()?.take(300)?.let { ": $it" } ?: "")
+    }
+    System.err.println("Veyra startup failed: $chain")
+}

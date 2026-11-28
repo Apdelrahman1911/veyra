@@ -26,6 +26,17 @@ data class AppNavigation(
     val detail: AppDetail? get() = details.lastOrNull()
     val canGoBack: Boolean get() = queueOpen || playerOpen || details.isNotEmpty() || destination != AppDestination.LISTEN
 
+    /**
+     * The header offers Back only where the screen is nested: a detail, a Library section or
+     * Settings. Top-level tabs are switched from the tab bar, so a Back arrow there only
+     * duplicated it (system Back still returns to Listen).
+     */
+    val headerBack: Boolean get() = details.isNotEmpty() || destination == AppDestination.SETTINGS ||
+        (destination == AppDestination.LIBRARY && librarySection != LibrarySection.OVERVIEW)
+
+    /** Every destination and Library section draws its own large heading; only details need a title here. */
+    val headerShowsTitle: Boolean get() = details.isNotEmpty()
+
     fun back(): AppNavigation = when {
         queueOpen -> copy(queueOpen = false)
         playerOpen -> copy(playerOpen = false)

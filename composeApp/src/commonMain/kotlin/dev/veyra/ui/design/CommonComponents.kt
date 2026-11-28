@@ -241,6 +241,8 @@ fun StatusBadge(
     }
 }
 
+private const val METADATA_SEPARATOR = " · "
+
 /**
  * Short metadata aligns with the outer row, while its internal word order follows its content.
  * Long prose can request [paragraph] to align with the content's own language.
@@ -255,12 +257,19 @@ fun MetadataText(
     overflow: TextOverflow = TextOverflow.Clip,
     paragraph: Boolean = false,
 ) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val alignment = if (paragraph) TextAlign.Start
-    else if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
+    else if (rtl) TextAlign.Right else TextAlign.Left
+    val clean = displayMetadata(text)
+    // Source lines such as "فيروز · 2,731,228 views · 2y ago" mix scripts. As one bidi paragraph
+    // the numbers and Latin words reorder around the Arabic name. Isolate every segment and
+    // order the segments in the app's reading direction, so each part reads intact.
+    val segments = if (paragraph) emptyList() else clean.split(METADATA_SEPARATOR)
+    val mixed = segments.size > 1
     Text(
-        text = displayMetadata(text),
+        text = if (mixed) segments.joinToString(METADATA_SEPARATOR) { "\u2068$it\u2069" } else clean,
         modifier = modifier,
-        style = style.copy(textDirection = TextDirection.Content),
+        style = style.copy(textDirection = if (!mixed) TextDirection.Content else if (rtl) TextDirection.Rtl else TextDirection.Ltr),
         color = color,
         maxLines = maxLines,
         overflow = overflow,

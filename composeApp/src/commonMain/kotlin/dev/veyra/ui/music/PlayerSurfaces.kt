@@ -301,7 +301,9 @@ fun FullPlayer(
                                 PlayerDetails(identity, snapshot, playback, onAction, options, { timerDialog = true }, { speedDialog = true }, Modifier.weight(1f))
                             } else {
                                 if (!compactIdentity) {
-                                    Artwork(identity.artworkUrl, identity.title.orEmpty(), Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f).then(cover), offlineOnly = snapshot.settings.offlineOnly, localPath = identity.localArtworkPath)
+                                    // A failure and its action matter more than full-size cover art: keep both on screen.
+                                    val coverMax = if (playback.failure != null) 200.dp else 360.dp
+                                    Artwork(identity.artworkUrl, identity.title.orEmpty(), Modifier.widthIn(max = coverMax).fillMaxWidth().aspectRatio(1f).then(cover), offlineOnly = snapshot.settings.offlineOnly, localPath = identity.localArtworkPath)
                                     Spacer(Modifier.height(28.dp))
                                 }
                                 PlayerDetails(identity, snapshot, playback, onAction, options, { timerDialog = true }, { speedDialog = true },
@@ -398,9 +400,10 @@ private fun PlayerDetails(
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        // While a failure is shown it is the status; a "Paused" label beside it only adds noise.
+        if (playback.failure == null || playback.isBuffering || playback.audioOrigin != null) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 26.dp)) {
+            if (playback.failure == null || playback.isBuffering) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 26.dp)) {
                 // Online preparation can take several seconds; a visible spinner shows the app is working.
                 if (playback.isBuffering) io.github.apdelrahman1911.kira.ui.progress.AdaptiveCircularProgressIndicator(
                     Modifier.padding(end = 8.dp).size(14.dp).clearAndSetSemantics { },
@@ -566,7 +569,7 @@ private fun PlayerSeek(playback: PlaybackState, onAction: (MusicUiAction) -> Uni
             }
         }
     }
-    if (!playback.seekable) Text(strings.text(TextKey.NotSeekable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!playback.seekable && playback.failure == null && playback.durationMs != null) Text(strings.text(TextKey.NotSeekable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
