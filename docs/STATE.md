@@ -1,5 +1,27 @@
 # Veyra — resumable state
 
+## Live UI sessions and fixes — 2026-11-28
+
+- `.github/workflows/live-ui.yml` opens a live ui-test-actions session on the Linux, Windows or macOS
+  runner desktop, an Android emulator or an iOS simulator. All builds run in Actions.
+  [Live UI sessions](verification/live-ui-sessions-20261128.md)
+- **Release-blocking macOS fix:** every packaged macOS build stopped at startup. Compose's macOS
+  packaging ad-hoc signs and rewrites classpath JARs that contain `.dylib` files, so the whole-archive
+  libmpv pin could never match. Bundles now carry the pinned archive verbatim as an app resource.
+  The pin and its check are unchanged. On `09fd482` the packaged app started on the runner; the DMG
+  installer path was not exercised.
+- UI fixes: header and Home simplification, bidi isolation of mixed metadata, search focus,
+  keyboard/tab-bar overlap on Android, first window size on small screens, duplicate empty-state
+  actions, the player error layout, and iOS native overlays clipped to content. A first-launch
+  discovery retry, a paused-state sampler suspension on Android, and message-free startup diagnostics
+  on desktop were also added.
+- Verification at `09fd482`: Android compile, unit tests and lint passed, and the Linux and Windows desktop
+  suites passed. [Run](https://github.com/Apdelrahman1911/veyra/actions/runs/46183567100) The macOS
+  arm64 and x64 desktop suites passed. [Run](https://github.com/Apdelrahman1911/veyra/actions/runs/46183541078)
+  Emulator, simulator and runner-desktop sessions are not physical-device checks.
+- Online playback could not be checked on CI. YouTube restricts the runners' addresses, and
+  Veyra reports this without bypassing it. Playback, crossfade and downloads still need an owner device check.
+
 ## iPhone diagnostics — 2026-11-19
 
 - **Settings → Diagnostics** controls local recording and JSON Lines export. Recording is off by default.
