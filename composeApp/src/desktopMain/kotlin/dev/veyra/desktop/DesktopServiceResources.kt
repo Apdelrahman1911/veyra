@@ -31,6 +31,7 @@ internal class DesktopServiceResources {
     private val acquired = BooleanArray(Slot.entries.size) // Protected by operations.
     private var drained = false
     private var drainFailure: DesktopServicesFailure? = null
+    @Volatile private var acquiring: Slot? = null
 
     /** Called only after constructing the exact, resource-free DesktopPlatformServices.
      * Publication happens before a dispatcher switch or any resource factory invocation. */
@@ -62,6 +63,7 @@ internal class DesktopServiceResources {
             // the host's already-published owner must repeat that sanitized failed outcome.
             close()
             if (failure is CancellationException) throw cancelledInitialization()
+            reportInitializationFailure(acquiring, failure)
             throw DesktopServicesFailure("desktop_services_initialization_failed")
         }
     }
@@ -82,6 +84,7 @@ internal class DesktopServiceResources {
             // cancellation must not interrupt the factory-to-owner handoff. Close retires new
             // admissions immediately and suspends on this mutex until the admitted stage ends.
             withContext(NonCancellable) {
+                acquiring = slot
                 val value = factory()
                 owned.resource = value
                 value
@@ -165,6 +168,15 @@ internal class DesktopServiceResources {
 }
 
 /** A static classification only; the original Throwable is intentionally not retained. */
+/** Names the failing resource and exception types on stderr. Messages are never printed: they
+ * may carry private paths or source text, which is also why the thrown failure has no cause. */
+private fun reportInitializationFailure(slot: DesktopServiceResources.Slot?, failure: Throwable) {
+    val types = generateSequence(failure) { it.cause }.take(4).joinToString(" <- ") { it::class.qualifiedName ?: "unknown" }
+    val site = failure.stackTrace.firstOrNull { it.className.startsWith("dev.veyra.") }
+        ?.let { " at ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } ?: ""
+    System.err.println("Veyra desktop services failed in ${slot?.name ?: "setup"}: $types$site")
+}
+
 internal class DesktopServicesFailure(val reason: String) : IllegalStateException(reason)
 
 /** Preserve cancellation with only a static classification, including across await.
