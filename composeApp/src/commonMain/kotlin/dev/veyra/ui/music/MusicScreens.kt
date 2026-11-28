@@ -220,10 +220,11 @@ fun SearchScreen(
     val searchFocus = remember { FocusRequester() }
     val latestState by rememberUpdatedState(state)
     val latestAction by rememberUpdatedState(onAction)
-    // Arriving at an empty Search (the Home search box, the tab) means "I want to type": focus
-    // the field so the first tap is not spent finding it. A kept query is left alone to read.
-    LaunchedEffect(Unit) {
-        if (latestState.query.isEmpty()) runCatching { searchFocus.requestFocus() }
+    // Arriving at an empty Search, or any explicit open-search request (Ctrl/Cmd+K, the Home
+    // search box), means "I want to type": focus the field. A kept query reached from the tab
+    // bar is left alone to read.
+    LaunchedEffect(state.focusRequest) {
+        if (state.focusRequest > 0 || latestState.query.isEmpty()) runCatching { searchFocus.requestFocus() }
     }
     LaunchedEffect(state.query, state.scope, state.kind, state.provider, snapshot.settings.offlineOnly) {
         if (state.query.trim().length >= 2 && state.scope == SearchScope.EVERYWHERE && !snapshot.settings.offlineOnly) {

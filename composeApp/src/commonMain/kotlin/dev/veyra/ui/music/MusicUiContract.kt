@@ -34,6 +34,8 @@ data class SearchUiState(
     val searched: Boolean = false,
     val failure: AppFailure? = null,
     internal val requestGeneration: Long = 0,
+    /** Bumped by each explicit open-search request so the screen focuses its field. */
+    val focusRequest: Int = 0,
 )
 
 /** Real source collection metadata/results; the root owns fetching and pagination. */

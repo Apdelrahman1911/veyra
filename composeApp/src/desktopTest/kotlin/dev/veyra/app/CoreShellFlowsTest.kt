@@ -555,14 +555,19 @@ class CoreShellFlowsTest {
 
                 // Actual Ctrl+K submits OpenSearch behind any PlayPause on the SAME app actor.
                 // Its distinct navigation acknowledgment is a causal barrier; a same-Listen
-                // click or UI idle is not. The surviving rail item must retain actual focus.
+                // click or UI idle is not. The shortcut then puts the caret in the search field.
                 shortcut(Key.K)
                 await { app.container.navigation.value.destination == AppDestination.SEARCH }
-                listen.assertIsFocused()
+                ui.waitForIdle()
+                ui.onNodeWithTag("search-query").assertIsFocused()
                 shell.assertIsNotFocused()
                 assertAudio(basePlays + index, basePauses + index, playing = true)
                 capture("fixture-held-space-$label-after-release", diagnostics = diagnostics(), settleHover = false)
 
+                // Leave the field through the rail, as a keyboard user would, then reach the shell.
+                listen.performClick()
+                await { app.container.navigation.value.destination == AppDestination.LISTEN }
+                listen.assertIsFocused()
                 returnToShell()
                 assertTrue(down(Key.Spacebar))
                 await { !app.container.playback.state.value.desiredPlaying && !app.container.playback.state.value.isPlaying }

@@ -889,7 +889,7 @@ class AppContainer(
                 val provider = if (action.kind == SearchKind.PODCASTS) SourceProvider.RSS
                     else action.provider.takeUnless { it == SourceProvider.RSS || it == SourceProvider.LOCAL } ?: SourceProvider.YOUTUBE
                 mutableSearch.update { SearchUiState(action.query, action.scope, action.kind, provider,
-                    requestGeneration = it.requestGeneration + 1) }
+                    requestGeneration = it.requestGeneration + 1, focusRequest = it.focusRequest) }
             }
             MusicUiAction.RunSearch -> runSearch(false)
             MusicUiAction.LoadMoreSearch -> runSearch(true)
@@ -910,8 +910,10 @@ class AppContainer(
                     mutableSearch.update { SearchUiState(it.query, it.scope, action.kind,
                         if (action.kind == SearchKind.PODCASTS) SourceProvider.RSS
                         else it.provider.takeUnless { provider -> provider == SourceProvider.RSS } ?: SourceProvider.YOUTUBE,
-                        requestGeneration = it.requestGeneration + 1) }
+                        requestGeneration = it.requestGeneration + 1, focusRequest = it.focusRequest) }
                 }
+                // Every explicit "search" (Ctrl/Cmd+K, the Home search box) puts the caret in the field.
+                mutableSearch.update { it.copy(focusRequest = it.focusRequest + 1) }
             }
             is MusicUiAction.OpenLibrary -> navigate { it.copy(destination = AppDestination.LIBRARY,
                 librarySection = action.section, details = emptyList(), playerOpen = false, queueOpen = false) }
