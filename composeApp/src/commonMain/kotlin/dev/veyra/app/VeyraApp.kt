@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
@@ -224,13 +225,16 @@ fun VeyraApp(container: AppContainer, modifier: Modifier = Modifier) {
                                 },
                             ) { _ ->
                                 Column(Modifier.fillMaxSize()) {
-                                    AppHeader(navigation.copy(playerOpen = false), navigation.headerTitle(snapshot, strings), settings.offlineOnly, container)
+                                    AppHeader(navigation.copy(playerOpen = false), navigation.headerTitle(snapshot, strings), settings.offlineOnly, container, railShown = useRail)
                                     if (mediaRuntime.phase != MediaRuntimePhase.READY &&
                                         (mediaRuntime.phase != MediaRuntimePhase.REQUIRED || navigation.destination == AppDestination.SETTINGS)) {
                                         MediaRuntimeIndicator(mediaRuntime, settings.offlineOnly, container::prepareMediaTools)
                                     }
                                     Row(Modifier.weight(1f).fillMaxWidth()) {
-                                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                                        // Native controls (iOS UISlider/UISwitch) are overlay views. They are
+                                        // clipped only by an explicit Compose clip, so scrolled-away controls
+                                        // would otherwise draw over the header and status bar.
+                                        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                                             when {
                                                 navigation.queueOpen && !sideQueue -> QueuePanel(snapshot, displayPlayer, navigation.viewedQueue,
                                                     container::onMusicAction, options = screenOptions, bottomEdgeFree = !displayPlayer.hasCurrent)
@@ -473,7 +477,7 @@ private fun AppNavigation.headerTitle(snapshot: AppSnapshot, strings: AppStrings
 }
 
 @Composable
-private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean, container: AppContainer) {
+private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean, container: AppContainer, railShown: Boolean = false) {
     val strings = LocalStrings.current
     // iOS: a real UINavigationBar. UIKit draws it above Compose, so it steps aside as soon as the
     // player sheet slides over its area, and comes back when the sheet leaves it.
@@ -483,7 +487,8 @@ private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean
         container.navigateBack()
     }) else emptyList()
     val trailing = buildList {
-        if (navigation.destination != AppDestination.SETTINGS) add(NativeBarButton(strings.text(TextKey.Settings), "gearshape") {
+        // The side rail already carries Settings; one entry point per layout.
+        if (navigation.destination != AppDestination.SETTINGS && !railShown) add(NativeBarButton(strings.text(TextKey.Settings), "gearshape") {
             container.selectDestination(AppDestination.SETTINGS)
         })
         if (offline) add(NativeBarButton(strings.text(TextKey.Offline), "icloud.slash", enabled = false) {})
@@ -495,17 +500,17 @@ private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean
         titleColor = MaterialTheme.colorScheme.onSurface,
         tintColor = MaterialTheme.colorScheme.primary,
         visible = uncovered,
-    ) { MaterialAppHeader(navigation, title, offline, container) }
+    ) { MaterialAppHeader(navigation, title, offline, container, railShown) }
 }
 
 @Composable
-private fun MaterialAppHeader(navigation: AppNavigation, title: String, offline: Boolean, container: AppContainer) {
+private fun MaterialAppHeader(navigation: AppNavigation, title: String, offline: Boolean, container: AppContainer, railShown: Boolean) {
     val strings = LocalStrings.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (navigation.headerBack) VeyraIconButton(VeyraIcons.Back, strings.text(TextKey.Back), { container.navigateBack() },
             Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = .65f), RoundedCornerShape(17.dp)).testTag("header-back"))
-        else Box(Modifier.size(44.dp).background(VeyraAccentGradient, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+        else if (!railShown) Box(Modifier.size(44.dp).background(VeyraAccentGradient, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
             Icon(VeyraIcons.Brand, null, Modifier.size(25.dp), tint = Color.White)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -514,7 +519,7 @@ private fun MaterialAppHeader(navigation: AppNavigation, title: String, offline:
             if (navigation.headerShowsTitle) Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (offline) StatusBadge(strings.text(TextKey.Offline), icon = VeyraIcons.Download)
-        if (navigation.destination != AppDestination.SETTINGS) VeyraIconButton(VeyraIcons.Settings, strings.text(TextKey.Settings),
+        if (navigation.destination != AppDestination.SETTINGS && !railShown) VeyraIconButton(VeyraIcons.Settings, strings.text(TextKey.Settings),
             { container.selectDestination(AppDestination.SETTINGS) },
             Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = .65f), RoundedCornerShape(17.dp)))
     }

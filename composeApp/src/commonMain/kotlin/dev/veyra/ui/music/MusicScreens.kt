@@ -159,7 +159,8 @@ fun ListenScreen(
             items(discovery.page.shows.distinctBy { it.id }, key = { "discovery-show-${it.id}" }) { show ->
                 ShowSearchRow(show, snapshot.settings.offlineOnly) { onAction(MusicUiAction.OpenShow(show)) }
             }
-            discovery.page.attribution?.takeIf { it.isNotBlank() }?.let { attribution ->
+            // Attribution credits shown content; alone under an empty page it is a stray label.
+            discovery.page.attribution?.takeIf { it.isNotBlank() && !discovery.page.isEmpty() }?.let { attribution ->
                 item { MetadataText(attribution, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, paragraph = true) }
             }
             if (discovery.page.nextPageToken != null) item {

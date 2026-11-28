@@ -109,7 +109,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(VeyraSpacing.Large),
         ) {
             item("title") {
-                ScreenIntro(strings.text(TextKey.Settings), strings.text(TextKey.SettingsSubtitle))
+                ScreenIntro(strings.text(TextKey.Settings), strings.text(TextKey.SettingsSubtitle), inset = false)
             }
             item("playback") {
                 SettingsSection(TextKey.Playback, VeyraIcons.Music) {

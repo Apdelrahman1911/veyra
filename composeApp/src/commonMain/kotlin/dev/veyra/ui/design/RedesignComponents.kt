@@ -85,8 +85,10 @@ fun SearchShortcut(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ScreenIntro(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun ScreenIntro(title: String, subtitle: String? = null, modifier: Modifier = Modifier, inset: Boolean = true) {
+    // [inset] = false inside a list that already pads its content, so the heading lines up with it.
+    Column(modifier.fillMaxWidth().padding(horizontal = if (inset) 24.dp else 6.dp, vertical = if (inset) 16.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
         subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
