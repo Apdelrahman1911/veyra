@@ -31,7 +31,11 @@ data class AppNavigation(
      * Settings. Top-level tabs are switched from the tab bar, so a Back arrow there only
      * duplicated it (system Back still returns to Listen).
      */
-    val headerBack: Boolean get() = details.isNotEmpty() || destination == AppDestination.SETTINGS ||
+    val headerBack: Boolean get() = headerBack(railShown = false)
+
+    /** With a side rail, Settings is one of its destinations, so it is top-level there as well. */
+    fun headerBack(railShown: Boolean): Boolean = details.isNotEmpty() ||
+        (destination == AppDestination.SETTINGS && !railShown) ||
         (destination == AppDestination.LIBRARY && librarySection != LibrarySection.OVERVIEW)
 
     /** Every destination and Library section draws its own large heading; only details need a title here. */

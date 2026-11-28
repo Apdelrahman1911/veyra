@@ -90,6 +90,7 @@ class AppNavigationTest {
             assertTrue(root.open(trackDetail).headerShowsTitle)
         }
         assertTrue(AppNavigation(destination = AppDestination.SETTINGS).headerBack)
+        assertFalse(AppNavigation(destination = AppDestination.SETTINGS).headerBack(railShown = true), "Settings is a rail destination")
         assertFalse(AppNavigation(destination = AppDestination.SETTINGS).headerShowsTitle)
         val section = AppNavigation(destination = AppDestination.LIBRARY, librarySection = LibrarySection.PLAYLISTS)
         assertTrue(section.headerBack)

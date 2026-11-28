@@ -483,7 +483,8 @@ private fun AppHeader(navigation: AppNavigation, title: String, offline: Boolean
     // player sheet slides over its area, and comes back when the sheet leaves it.
     val sheetTop = LocalPlayerSheetTop.current
     val uncovered by remember(sheetTop) { derivedStateOf { sheetTop.value > 72.dp } }
-    val leading = if (navigation.headerBack) listOf(NativeBarButton(strings.text(TextKey.Back), "chevron.backward") {
+    val back = navigation.headerBack(railShown)
+    val leading = if (back) listOf(NativeBarButton(strings.text(TextKey.Back), "chevron.backward") {
         container.navigateBack()
     }) else emptyList()
     val trailing = buildList {
@@ -508,7 +509,7 @@ private fun MaterialAppHeader(navigation: AppNavigation, title: String, offline:
     val strings = LocalStrings.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (navigation.headerBack) VeyraIconButton(VeyraIcons.Back, strings.text(TextKey.Back), { container.navigateBack() },
+        if (navigation.headerBack(railShown)) VeyraIconButton(VeyraIcons.Back, strings.text(TextKey.Back), { container.navigateBack() },
             Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = .65f), RoundedCornerShape(17.dp)).testTag("header-back"))
         else if (!railShown) Box(Modifier.size(44.dp).background(VeyraAccentGradient, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
             Icon(VeyraIcons.Brand, null, Modifier.size(25.dp), tint = Color.White)
