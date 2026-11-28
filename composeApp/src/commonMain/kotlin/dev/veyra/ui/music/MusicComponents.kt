@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -157,10 +158,11 @@ fun MusicMediaRow(
     Surface(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("media-row-${item.id}"), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 72.dp)) {
-                Artwork(item.artworkUrl, item.title, Modifier.size(56.dp), offlineOnly = snapshot.settings.offlineOnly, localPath = item.localArtworkPath)
                 // Tap plays; long-press (or a secondary click) opens the same actions as the ⋮ menu.
-                Box(
+                // Artwork and text are one rounded target, so tapping the cover plays too.
+                Row(
                     Modifier.weight(1f).heightIn(min = 56.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                         .combinedClickable(
                             role = androidx.compose.ui.semantics.Role.Button,
                             onLongClickLabel = strings.format(TextKey.MoreActionsFor, item.title),
@@ -169,10 +171,11 @@ fun MusicMediaRow(
                                 onAction(if (savedBinding != null) MusicUiAction.PlaySaved(item, savedBinding)
                                 else MusicUiAction.Play(item))
                             },
-                        ).padding(horizontal = 12.dp, vertical = 8.dp).testTag("play-${item.id}"),
-                    contentAlignment = Alignment.CenterStart,
+                        ).testTag("play-${item.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Artwork(item.artworkUrl, item.title, Modifier.size(56.dp), offlineOnly = snapshot.settings.offlineOnly, localPath = item.localArtworkPath)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         MetadataText(item.title, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (item.creator.isNotBlank()) MetadataText(item.creator, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
