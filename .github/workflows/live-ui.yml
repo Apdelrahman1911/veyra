@@ -76,7 +76,7 @@ jobs:
           scripts/gradle.sh --stacktrace :composeApp:createDistributable
           root=composeApp/build/compose/binaries/main/app
           case "$RUNNER_OS" in
-            Linux) app="$(find "$root" -path '*/bin/veyra' -type f | head -n1)" ;;
+            Linux) app="$(find "$root" -ipath '*/bin/veyra' -type f | head -n1)" ;;
             Windows) app="$(find "$root" -maxdepth 2 -name 'Veyra.exe' -type f | head -n1)" ;;
             macOS) app="$(find "$root" -maxdepth 1 -name 'Veyra.app' -type d | head -n1)" ;;
           esac
@@ -184,7 +184,7 @@ jobs:
             esac
           ready: |
             case "${{ inputs.target }}" in
-              linux) pgrep -f 'veyra' > /dev/null && wmctrl -l | grep -qi veyra ;;
+              linux) wmctrl -l | grep -qi veyra ;;
               windows) tasklist //FI "IMAGENAME eq Veyra.exe" | grep -qi Veyra.exe && sleep 15 ;;
               macos) pgrep -x Veyra > /dev/null && sleep 10 ;;
               android) adb -s "$VEYRA_ANDROID_SERIAL" shell dumpsys activity activities | grep -q 'ResumedActivity.*dev.veyra.app' ;;
