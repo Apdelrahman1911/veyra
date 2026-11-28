@@ -185,7 +185,7 @@ jobs:
             case "${{ inputs.target }}" in
               linux) LD_LIBRARY_PATH="$VEYRA_LINUX_LIBS" nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
               windows) nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
-              macos) open -a "$PWD/$VEYRA_APP" ;;
+              macos) nohup "$PWD/$VEYRA_APP/Contents/MacOS/Veyra" > "$log" 2>&1 & ;;
               android) adb -s "$VEYRA_ANDROID_SERIAL" logcat -c; (adb -s "$VEYRA_ANDROID_SERIAL" logcat -v time > "$log" 2>&1 &); adb -s "$VEYRA_ANDROID_SERIAL" shell am start -W -n dev.veyra.app/.MainActivity ;;
               ios) (xcrun simctl spawn "$VEYRA_SIM" log stream --level info --predicate 'process == "Veyra"' > "$log" 2>&1 &); xcrun simctl launch "$VEYRA_SIM" dev.veyra.app ;;
             esac
