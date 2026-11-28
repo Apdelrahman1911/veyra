@@ -1,0 +1,210 @@
+name: Veyra live UI session
+
+# Manual, interactive UI testing on standard free runners. The app is built on
+# the runner, then ui-test-actions (pinned by commit) holds an authenticated,
+# temporary session open so an operator or agent can drive the real UI.
+# The session bearer is a one-time token generated on the client; only its
+# SHA-256 digest is passed here. No repository secrets are used, the checkout
+# keeps no credentials, and the job has read-only repository access.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Platform to build and open
+        type: choice
+        options: [linux, windows, macos, android, ios]
+        required: true
+      token_sha256:
+        description: Lowercase SHA-256 digest of the locally generated session token
+        type: string
+        required: true
+      duration_minutes:
+        description: Minutes to keep the session open after the app is ready (1-180)
+        type: string
+        default: '60'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veyra-live-ui-${{ inputs.target }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CI: 'true'
+  VEYRA_GRADLE_WORKERS: '2'
+  VEYRA_ANDROID_SERIAL: emulator-5554
+
+jobs:
+  session:
+    if: ${{ github.event.repository.private == false }}
+    name: Live UI (${{ inputs.target }})
+    runs-on: ${{ fromJSON('{"linux":"ubuntu-24.04","windows":"windows-2022","macos":"macos-15","android":"ubuntu-24.04","ios":"macos-26"}')[inputs.target] }}
+    timeout-minutes: 240
+    env:
+      DEVELOPER_DIR: ${{ inputs.target == 'ios' && '/Applications/Xcode_26.4.1.app/Contents/Developer' || inputs.target == 'macos' && '/Applications/Xcode_26.0.1.app/Contents/Developer' || '' }}
+    steps:
+      - name: Validate inputs
+        env:
+          TOKEN_SHA256: ${{ inputs.token_sha256 }}
+          DURATION: ${{ inputs.duration_minutes }}
+        run: |
+          [[ "$TOKEN_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo 'token_sha256 must be 64 lowercase hex digits' >&2; exit 1; }
+          if ! [[ "$DURATION" =~ ^[0-9]{1,3}$ ]] || (( DURATION < 1 || DURATION > 180 )); then
+            echo 'duration_minutes must be 1-180' >&2; exit 1
+          fi
+          if [ -n "$DEVELOPER_DIR" ]; then test -d "$DEVELOPER_DIR"; fi
+
+      - name: Checkout without retained credentials
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          set-safe-directory: false
+          submodules: false
+
+      - name: Set up Python for the session controller
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Verify checkout, wrapper and pinned publication notices
+        run: scripts/verify-checkout.sh
+
+      - name: Build desktop distributable
+        if: ${{ inputs.target == 'linux' || inputs.target == 'windows' || inputs.target == 'macos' }}
+        timeout-minutes: 60
+        run: |
+          scripts/gradle.sh :composeApp:createDistributable
+          root=composeApp/build/compose/binaries/main/app
+          case "$RUNNER_OS" in
+            Linux) app="$(find "$root" -path '*/bin/veyra' -type f | head -n1)" ;;
+            Windows) app="$(find "$root" -maxdepth 2 -name 'Veyra.exe' -type f | head -n1)" ;;
+            macOS) app="$(find "$root" -maxdepth 1 -name 'Veyra.app' -type d | head -n1)" ;;
+          esac
+          test -n "$app" || { find "$root" -maxdepth 3; exit 1; }
+          echo "VEYRA_APP=$app" >> "$GITHUB_ENV"
+          echo "Built $app"
+
+      - name: Provide a virtual audio sink (Linux)
+        if: ${{ inputs.target == 'linux' }}
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=60 update -q
+          sudo apt-get -o DPkg::Lock::Timeout=60 install -y -q pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=veyra_null
+          pactl set-default-sink veyra_null
+
+      - name: Build Android debug APK
+        if: ${{ inputs.target == 'android' }}
+        timeout-minutes: 45
+        run: |
+          scripts/gradle.sh :composeApp:assembleDebug
+          apk=composeApp/build/outputs/apk/debug/composeApp-debug.apk
+          test -f "$apk" || { find composeApp/build/outputs -name '*.apk'; exit 1; }
+          echo "VEYRA_APK=$apk" >> "$GITHUB_ENV"
+
+      - name: Boot Android emulator
+        if: ${{ inputs.target == 'android' }}
+        timeout-minutes: 20
+        run: |
+          sudo chmod a+rw /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses > /dev/null || true
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/live-ui-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          adb start-server
+          echo no | "$tools/avdmanager" create avd --force --name veyra --package "$image" --device pixel_6 --path "$ANDROID_AVD_HOME/veyra.avd"
+          "$ANDROID_HOME/emulator/emulator" -avd veyra -port 5554 -no-window -no-snapshot -no-boot-anim \
+            -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          if ! timeout 480 bash -c 'until [[ "$(adb -s "$1" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do kill -0 "$2" || exit 1; sleep 2; done' bash "$VEYRA_ANDROID_SERIAL" "$emulator_pid"; then
+            cat "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          adb -s "$VEYRA_ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
+          adb -s "$VEYRA_ANDROID_SERIAL" shell wm dismiss-keyguard
+          adb -s "$VEYRA_ANDROID_SERIAL" shell settings put global window_animation_scale 1
+          adb -s "$VEYRA_ANDROID_SERIAL" install -r "$VEYRA_APK"
+          adb -s "$VEYRA_ANDROID_SERIAL" shell pm grant dev.veyra.app android.permission.POST_NOTIFICATIONS || true
+
+      - name: Build iOS simulator app and boot an iPhone simulator
+        if: ${{ inputs.target == 'ios' }}
+        timeout-minutes: 75
+        run: |
+          scripts/build-ios.sh simulator
+          app="$(find .work/xcode -path '*/Build/Products/*-iphonesimulator/Veyra.app' -type d | head -n1)"
+          test -n "$app"
+          echo "VEYRA_IOS_APP=$app" >> "$GITHUB_ENV"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
+          simulator=$(python - "$RUNNER_TEMP/simulators.json" <<'PY'
+          import json, sys
+          runtimes = json.load(open(sys.argv[1]))["devices"]
+          print(next(
+              device["udid"]
+              for key in reversed(sorted(runtimes)) if ".iOS-" in key
+              for device in runtimes[key]
+              if device["name"].startswith("iPhone") and device["isAvailable"]
+          ))
+          PY
+          )
+          xcrun simctl bootstatus "$simulator" -b
+          xcrun simctl install "$simulator" "$app"
+          echo "VEYRA_SIM=$simulator" >> "$GITHUB_ENV"
+
+      - name: Open live UI session
+        uses: ui-test-actions/ui-test-actions@e22f6c35fe6ca50a83890f54e4a6ec29ef0e2951 # v4.1.0
+        with:
+          target: ${{ inputs.target }}
+          token-sha256: ${{ inputs.token_sha256 }}
+          duration-minutes: ${{ inputs.duration_minutes }}
+          startup-timeout-seconds: '300'
+          display-size: '1280x860'
+          device: ${{ inputs.target == 'android' && env.VEYRA_ANDROID_SERIAL || inputs.target == 'ios' && env.VEYRA_SIM || '' }}
+          app-ids: ${{ (inputs.target == 'android' || inputs.target == 'ios') && 'dev.veyra.app' || '' }}
+          deeplink-schemes: ''
+          launch: |
+            log="$RUNNER_TEMP/veyra-app.log"
+            case "${{ inputs.target }}" in
+              linux) nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
+              windows) nohup "$VEYRA_APP" > "$log" 2>&1 & ;;
+              macos) open -a "$PWD/$VEYRA_APP" ;;
+              android) adb -s "$VEYRA_ANDROID_SERIAL" logcat -c; (adb -s "$VEYRA_ANDROID_SERIAL" logcat -v time > "$log" 2>&1 &); adb -s "$VEYRA_ANDROID_SERIAL" shell am start -W -n dev.veyra.app/.MainActivity ;;
+              ios) (xcrun simctl spawn "$VEYRA_SIM" log stream --level info --predicate 'process == "Veyra"' > "$log" 2>&1 &); xcrun simctl launch "$VEYRA_SIM" dev.veyra.app ;;
+            esac
+          ready: |
+            case "${{ inputs.target }}" in
+              linux) pgrep -f 'veyra' > /dev/null && wmctrl -l | grep -qi veyra ;;
+              windows) tasklist //FI "IMAGENAME eq Veyra.exe" | grep -qi Veyra.exe && sleep 15 ;;
+              macos) pgrep -x Veyra > /dev/null && sleep 10 ;;
+              android) adb -s "$VEYRA_ANDROID_SERIAL" shell dumpsys activity activities | grep -q 'ResumedActivity.*dev.veyra.app' ;;
+              ios) xcrun simctl spawn "$VEYRA_SIM" launchctl list | grep -q 'UIKitApplication:dev.veyra.app' ;;
+            esac
+
+      - name: Collect app logs
+        if: ${{ always() }}
+        run: |
+          out="$RUNNER_TEMP/live-ui-logs"
+          mkdir -p "$out"
+          cp "$RUNNER_TEMP/veyra-app.log" "$out/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/emulator.log" "$out/" 2>/dev/null || true
+          if [ "${{ inputs.target }}" = android ]; then adb -s "$VEYRA_ANDROID_SERIAL" logcat -d -v time > "$out/logcat-final.txt" 2>/dev/null || true; fi
+          ls -la "$out"
+          echo "LOG_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Upload app logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, same pin the session action uses
+        with:
+          name: live-ui-logs-${{ inputs.target }}-${{ github.run_attempt }}
+          path: ${{ env.LOG_DIR }}
+          if-no-files-found: warn
+          retention-days: 3
