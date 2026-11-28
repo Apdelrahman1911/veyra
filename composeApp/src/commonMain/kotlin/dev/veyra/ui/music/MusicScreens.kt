@@ -223,8 +223,15 @@ fun SearchScreen(
     // Arriving at an empty Search, or any explicit open-search request (Ctrl/Cmd+K, the Home
     // search box), means "I want to type": focus the field. A kept query reached from the tab
     // bar is left alone to read.
+    // The field lives in a LazyColumn item, which is composed during measure, after this effect
+    // starts; wait frames until its requester is attached instead of failing silently once.
     LaunchedEffect(state.focusRequest) {
-        if (state.focusRequest > 0 || latestState.query.isEmpty()) runCatching { searchFocus.requestFocus() }
+        if (state.focusRequest > 0 || latestState.query.isEmpty()) {
+            repeat(10) {
+                withFrameNanos { }
+                if (runCatching { searchFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            }
+        }
     }
     LaunchedEffect(state.query, state.scope, state.kind, state.provider, snapshot.settings.offlineOnly) {
         if (state.query.trim().length >= 2 && state.scope == SearchScope.EVERYWHERE && !snapshot.settings.offlineOnly) {
