@@ -21,9 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.veyra.app.AppContainer
@@ -159,7 +161,7 @@ fun main(args: Array<String>) {
                 onCloseRequest = { if (tray != null && !options.uiSmoke) visible = false else confirmQuit = true },
                 visible = visible,
                 title = if (arabic) "ڤيرا · Veyra" else "Veyra",
-                state = rememberWindowState(width = 1180.dp, height = 820.dp),
+                state = rememberWindowState(position = WindowPosition(Alignment.Center), size = initialWindowSize(usableScreenArea())),
             ) {
                 MenuBar { Menu("Veyra") { Item(if (arabic) "إنهاء" else "Quit", onClick = ::quit) } }
                 val app = container
@@ -429,6 +431,18 @@ private fun installTray(arabic: Boolean, show: () -> Unit, playPause: () -> Unit
  * first local reason on stderr (for example an unresolved native library) so a packaged or CI
  * launch can be diagnosed. No URLs or credentials pass through native/storage startup.
  */
+/** The usable screen area (taskbar and dock excluded) in the same logical units Compose uses, or null headless. */
+private fun usableScreenArea(): Pair<Int, Int>? = runCatching {
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.let { it.width to it.height }
+}.getOrNull()?.takeIf { (width, height) -> width > 0 && height > 0 }
+
+/** The preferred first window, shrunk to fit the usable screen with a small margin so no edge
+ * starts off-screen on small or scaled displays (for example 1024×768). */
+internal fun initialWindowSize(usable: Pair<Int, Int>?): DpSize {
+    val (width, height) = usable ?: return DpSize(1180.dp, 820.dp)
+    return DpSize(minOf(1180, maxOf(360, width - 32)).dp, minOf(820, maxOf(480, height - 32)).dp)
+}
+
 private fun reportStartupFailure(error: Throwable) {
     val chain = generateSequence(error) { it.cause }.take(4).joinToString(" <- ") { cause ->
         cause::class.qualifiedName + (cause.message?.lineSequence()?.firstOrNull()?.take(300)?.let { ": $it" } ?: "")
