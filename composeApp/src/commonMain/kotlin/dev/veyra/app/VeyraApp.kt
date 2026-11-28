@@ -402,7 +402,9 @@ private fun AppDestination.selectedSymbol() = when (this) {
 private fun AppBottomNavigation(selected: AppDestination, compactLabels: Boolean, select: (AppDestination) -> Unit) {
     val strings = LocalStrings.current
     // iOS: a real UITabBar. While the keyboard is up it stays at the bottom edge behind the keyboard,
-    // as in iOS apps, so the bottom chrome reserves no room for it above the keyboard.
+    // as in iOS apps, so the bottom chrome reserves no room for it above the keyboard. The Material
+    // bar likewise steps aside while the keyboard is up instead of riding on top of it and halving
+    // the space left for results.
     val tabs = primaryDestinations.map { NativeTab(strings.text(it.label()), it.symbol(), it.selectedSymbol()) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     NativeTabBar(
@@ -411,7 +413,7 @@ private fun AppBottomNavigation(selected: AppDestination, compactLabels: Boolean
         onSelect = { index -> primaryDestinations.getOrNull(index)?.let(select) },
         selectedColor = MaterialTheme.colorScheme.primary,
         reserveSpace = !imeVisible,
-    ) { MaterialBottomNavigation(selected, compactLabels, select) }
+    ) { if (!imeVisible) MaterialBottomNavigation(selected, compactLabels, select) }
 }
 
 @Composable
