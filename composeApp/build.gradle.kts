@@ -286,6 +286,27 @@ if (desktopLegalDirectory != null) {
     }
 }
 
+// macOS packaging always code-signs (ad hoc without a certificate) every .dylib inside each
+// classpath JAR and rewrites that JAR, so the whole-archive pin on the libmpv runtime could
+// never match in a packaged app. The classpath copy stays for inventory, notices, `run` and
+// tests; macOS bundles additionally carry the resolved archive byte-for-byte as an application
+// resource, which jpackage copies verbatim. DesktopNativeRuntime prefers it under the same pin.
+val desktopRuntimeArchive: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    desktopRuntimeArchive("org.openani.mediamp:mediamp-mpv-runtime-$nativeOs-$nativeArch:${libs.versions.mpvRuntime.get()}")
+}
+val desktopAppResources = layout.buildDirectory.dir("desktop-app-resources")
+val stageDesktopRuntimeArchive by tasks.registering(Sync::class) {
+    from(desktopRuntimeArchive) { rename { "mpv-natives-$nativePlatform.jar" } }
+    into(desktopAppResources.map { it.dir("common/mpv-runtime") })
+}
+if (nativeOs == "macos") {
+    tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(stageDesktopRuntimeArchive) }
+}
+
 compose.desktop {
     application {
         mainClass = "dev.veyra.desktop.MainKt"
@@ -310,6 +331,7 @@ compose.desktop {
                 upgradeUuid = "aebfc901-b3a1-4c57-b20e-4bbdf1968e08"
             }
             macOS { bundleID = "dev.veyra.app" }
+            if (nativeOs == "macos") appResourcesRootDir.set(desktopAppResources)
         }
     }
 }

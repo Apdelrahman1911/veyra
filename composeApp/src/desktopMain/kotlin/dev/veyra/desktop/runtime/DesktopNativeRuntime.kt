@@ -21,6 +21,7 @@ data class PreparedDesktopRuntime(val directory: Path, val library: Path, val ca
 /** No PATH/system-mpv fallback, executable download, or global temp/cache writes. */
 object DesktopNativeRuntime {
     const val VERSION = "0.5.3"
+    private const val APP_RESOURCES_PROPERTY = "compose.application.resources.dir"
     private const val CA_HASH = "427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285"
     private val pins = mapOf(
         "linux-x64" to "d1169c752a587f8d96311e773cda057ca8563fc5c8cb5088f299d61c95d0a15a",
@@ -63,13 +64,18 @@ object DesktopNativeRuntime {
         val target = platform()
         val classLoader = DesktopNativeRuntime::class.java.classLoader
         val manifestName = "mpv-natives-$target.txt"
-        val manifestUrl = classLoader.getResource(manifestName)
-            ?: error("Bundled audio runtime is missing ($target)")
-        require(manifestUrl.protocol == "jar") { "Native runtime must remain in its verified original JAR" }
-        val connection = manifestUrl.openConnection() as JarURLConnection
-        connection.useCaches = false
-        require(connection.jarFileURL.protocol == "file") { "Native runtime must be installed locally" }
-        val archive = Path.of(connection.jarFileURL.toURI())
+        // A packaged macOS app's classpath copy is re-signed and rewritten by the packager, so
+        // the bundle also carries the original archive as an application resource. Either
+        // source must match the same whole-archive pin.
+        val archive = bundledArchive(System.getProperty(APP_RESOURCES_PROPERTY), target) ?: run {
+            val manifestUrl = classLoader.getResource(manifestName)
+                ?: error("Bundled audio runtime is missing ($target)")
+            require(manifestUrl.protocol == "jar") { "Native runtime must remain in its verified original JAR" }
+            val connection = manifestUrl.openConnection() as JarURLConnection
+            connection.useCaches = false
+            require(connection.jarFileURL.protocol == "file") { "Native runtime must be installed locally" }
+            Path.of(connection.jarFileURL.toURI())
+        }
         require(sha256(archive) == pins.getValue(target)) { "Bundled audio runtime integrity check failed" }
 
         val parent = config.dataDirectory.toAbsolutePath().normalize().resolve("runtime/mpv/$VERSION")
@@ -121,6 +127,13 @@ object DesktopNativeRuntime {
                 }
             }
         }
+    }
+
+    /** The verbatim runtime archive shipped as a Compose application resource, if this build has one. */
+    internal fun bundledArchive(resourcesDirectory: String?, target: String): Path? {
+        if (resourcesDirectory.isNullOrBlank()) return null
+        val file = Path.of(resourcesDirectory).resolve("mpv-runtime/mpv-natives-$target.jar")
+        return file.takeIf { Files.isRegularFile(it, NOFOLLOW_LINKS) }
     }
 
     internal fun safeNativeFilename(name: String): Boolean =
