@@ -66,11 +66,6 @@ jobs:
           set-safe-directory: false
           submodules: false
 
-      - name: Set up Python for the session controller
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.12'
-
       - name: Verify checkout, wrapper and pinned publication notices
         run: scripts/verify-checkout.sh
 
@@ -78,7 +73,7 @@ jobs:
         if: ${{ inputs.target == 'linux' || inputs.target == 'windows' || inputs.target == 'macos' }}
         timeout-minutes: 60
         run: |
-          scripts/gradle.sh :composeApp:createDistributable
+          scripts/gradle.sh --stacktrace :composeApp:createDistributable
           root=composeApp/build/compose/binaries/main/app
           case "$RUNNER_OS" in
             Linux) app="$(find "$root" -path '*/bin/veyra' -type f | head -n1)" ;;
@@ -102,7 +97,7 @@ jobs:
         if: ${{ inputs.target == 'android' }}
         timeout-minutes: 45
         run: |
-          scripts/gradle.sh :composeApp:assembleDebug
+          scripts/gradle.sh --stacktrace :composeApp:assembleDebug
           apk=composeApp/build/outputs/apk/debug/composeApp-debug.apk
           test -f "$apk" || { find composeApp/build/outputs -name '*.apk'; exit 1; }
           echo "VEYRA_APK=$apk" >> "$GITHUB_ENV"
@@ -145,7 +140,7 @@ jobs:
           test -n "$app"
           echo "VEYRA_IOS_APP=$app" >> "$GITHUB_ENV"
           xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
-          simulator=$(python - "$RUNNER_TEMP/simulators.json" <<'PY'
+          simulator=$(python3 - "$RUNNER_TEMP/simulators.json" <<'PY'
           import json, sys
           runtimes = json.load(open(sys.argv[1]))["devices"]
           print(next(
@@ -159,6 +154,13 @@ jobs:
           xcrun simctl bootstatus "$simulator" -b
           xcrun simctl install "$simulator" "$app"
           echo "VEYRA_SIM=$simulator" >> "$GITHUB_ENV"
+
+      # Set up after the builds so the hosted Python environment (LD_LIBRARY_PATH,
+      # PKG_CONFIG_PATH) never reaches Gradle, Xcode or the emulator.
+      - name: Set up Python for the session controller
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
 
       - name: Open live UI session
         uses: ui-test-actions/ui-test-actions@e22f6c35fe6ca50a83890f54e4a6ec29ef0e2951 # v4.1.0
